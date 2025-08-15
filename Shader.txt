@@ -1,0 +1,205 @@
+// Japan Trip - Cultural Exchange Shader
+// Inspired by "Japan Trip" by Kei Iwaki
+// 岩城けいさんの「ジャパン・トリップ」から着想
+
+// This shader represents the cultural exchange between Australia and Japan
+// through morphing landscapes, floating characters, and emotional color transitions
+
+float hash(float n) {
+    return fract(sin(n) * 43758.5453);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n = i.x + i.y * 57.0;
+    return mix(mix(hash(n), hash(n + 1.0), f.x),
+               mix(hash(n + 57.0), hash(n + 58.0), f.x), f.y);
+}
+
+float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++) {
+        v += a * noise(p);
+        p *= 2.0;
+        a *= 0.5;
+    }
+    return v;
+}
+
+// Japanese traditional roof shape
+float roofShape(vec2 p, float scale) {
+    p *= scale;
+    float roof = abs(p.x) - 0.8 + 0.2 * sin(p.x * 3.0);
+    roof = max(roof, p.y - 0.3);
+    return roof;
+}
+
+// Australian landscape (desert hills)
+float australianLandscape(vec2 p) {
+    return 0.3 * sin(p.x * 2.0) + 0.2 * sin(p.x * 5.0) + 0.1 * noise(p * 10.0) - 0.2;
+}
+
+// Kyoto landscape (mountains and temples)
+float kyotoLandscape(vec2 p) {
+    float mountains = 0.5 * sin(p.x * 1.5) + 0.3 * sin(p.x * 3.0) + 0.2;
+    float temples = roofShape(vec2(p.x - 0.5, p.y - mountains + 0.3), 3.0);
+    temples = min(temples, roofShape(vec2(p.x + 0.3, p.y - mountains + 0.2), 2.0));
+    return min(mountains, -temples * 0.1 + mountains - 0.1);
+}
+
+// Floating characters representing language learning
+float floatingChars(vec2 p, float time) {
+    vec2 charPos = p;
+    charPos.x += sin(time * 0.5 + p.y * 3.0) * 0.1;
+    charPos.y += cos(time * 0.3 + p.x * 2.0) * 0.05;
+    
+    float chars = 0.0;
+    // Hiragana-like shapes
+    chars += smoothstep(0.02, 0.0, length(charPos - vec2(-0.3, 0.5)) - 0.05);
+    chars += smoothstep(0.02, 0.0, length(charPos - vec2(0.0, 0.3)) - 0.03);
+    chars += smoothstep(0.02, 0.0, length(charPos - vec2(0.4, 0.7)) - 0.04);
+    
+    // Fade in and out like learning progress
+    float fade = sin(time * 2.0 + p.x * 5.0 + p.y * 3.0) * 0.5 + 0.5;
+    return chars * fade;
+}
+
+// Cherry blossoms with metaball effect
+float cherryBlossoms(vec2 p, float time) {
+    float blossoms = 0.0;
+    
+    // Double the number of blossoms (16 instead of 8)
+    for (int i = 0; i < 16; i++) {
+        float fi = float(i);
+        vec2 pos = vec2(
+            sin(time * 0.1 + fi * 0.5) * 0.8,
+            cos(time * 0.15 + fi * 0.8) * 0.6 + 0.3
+        );
+        float size = 0.02 + 0.01 * sin(time + fi);
+        
+        // Calculate individual blossom contribution
+        float dist = length(p - pos);
+        float blossom = smoothstep(size + 0.02, size - 0.01, dist);
+        
+        // Add to total for metaball effect
+        blossoms += blossom;
+    }
+    
+    // Metaball effect: smooth threshold creates organic merging
+    float metaballThreshold = 0.7;
+    blossoms = smoothstep(metaballThreshold - 0.2, metaballThreshold + 0.2, blossoms);
+    
+    return clamp(blossoms, 0.0, 1.0);
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = (fragCoord - 0.5 * iResolution.xy) / iResolution.y;
+    float time = iTime;
+    
+    // More dynamic cultural transition with multiple waves
+    float culturalBlend = sin(time * 0.3) * 0.5 + 0.5;
+    float culturalWave = sin(time * 0.15 + uv.x * 2.0) * 0.3 + 0.7;
+    float finalBlend = culturalBlend * culturalWave;
+    
+    // Add spatial variation to the blend
+    float spatialBlend = sin(uv.x * 3.0 + time * 0.4) * sin(uv.y * 2.0 + time * 0.3) * 0.2;
+    finalBlend = clamp(finalBlend + spatialBlend, 0.0, 1.0);
+    
+    // Background landscapes morphing
+    float aussieHills = australianLandscape(uv);
+    float kyotoMountains = kyotoLandscape(uv);
+    float landscape = mix(aussieHills, kyotoMountains, finalBlend);
+    
+    // More dynamic sky colors with time-based variations
+    vec3 aussieColor = vec3(1.0, 0.6, 0.2); // Orange sunset
+    vec3 kyotoColor = vec3(0.7, 0.8, 1.0);  // Soft blue-pink
+    
+    // Add dynamic sky variations
+    vec3 aussieVariation = aussieColor + vec3(
+        sin(time * 0.7) * 0.2,
+        cos(time * 0.5) * 0.1,
+        sin(time * 0.9) * 0.1
+    );
+    vec3 kyotoVariation = kyotoColor + vec3(
+        sin(time * 0.4 + uv.x) * 0.1,
+        cos(time * 0.6 + uv.y) * 0.15,
+        sin(time * 0.8) * 0.2
+    );
+    
+    vec3 skyColor = mix(aussieVariation, kyotoVariation, finalBlend);
+    
+    // Enhanced ground colors with more dynamic matcha variations
+    vec3 aussieGround = vec3(0.8, 0.5, 0.2); // Desert sand
+    vec3 kyotoGround = vec3(0.3, 0.5, 0.2);  // Base matcha color
+    
+    // Dynamic matcha color variations
+    vec3 matchaVariation = kyotoGround + vec3(
+        sin(time * 0.3 + uv.x * 4.0) * 0.1,
+        cos(time * 0.4 + uv.y * 3.0) * 0.15,
+        sin(time * 0.2) * 0.05
+    );
+    
+    // Dynamic aussie ground with sand movement
+    vec3 aussieVariation2 = aussieGround + vec3(
+        cos(time * 0.5 + uv.x * 2.0) * 0.1,
+        sin(time * 0.3 + uv.y * 1.5) * 0.1,
+        0.0
+    );
+    
+    vec3 groundColor = mix(aussieVariation2, matchaVariation, finalBlend);
+    
+    // More dynamic landscape boundary
+    float dynamicBoundary = landscape + sin(uv.x * 10.0 + time * 2.0) * 0.05;
+    vec3 color = mix(skyColor, groundColor, smoothstep(-0.15, 0.15, uv.y - dynamicBoundary));
+    
+    // Add floating characters (language learning struggle and joy)
+    float chars = floatingChars(uv, time);
+    vec3 charColor = vec3(0.2, 0.2, 0.8); // Deep blue for Japanese characters
+    color = mix(color, charColor, chars * 0.7);
+    
+    // Add cherry blossoms - keep bright regardless of background
+    float blossoms = cherryBlossoms(uv, time);
+    vec3 blossomColor = vec3(1.0, 0.8, 0.9); // Soft pink
+    // Use additive blending to maintain brightness
+    color = color + blossomColor * blossoms * 0.8;
+    // Clamp to prevent over-brightness
+    color = clamp(color, 0.0, 1.0);
+    
+    // Emotional atmosphere - represents the touching moments of connection
+    float emotion = sin(time * 0.3) * 0.3 + 0.7;
+    color *= emotion;
+    
+    // Traditional Japanese color filter during certain moments
+    if (sin(time * 0.1) > 0.5) {
+        // Sepia-like traditional Japanese painting tone
+        float gray = dot(color, vec3(0.299, 0.587, 0.114));
+        color = mix(color, vec3(gray * 0.9, gray * 0.8, gray * 0.6), 0.3);
+    }
+    
+    // Add some film grain for nostalgic feeling
+    float grain = noise(uv * 500.0 + time) * 0.05;
+    color += grain;
+    
+    // Distance fog effect (represents the journey across cultures)
+    float fog = 1.0 - exp(-length(uv) * 0.5);
+    color = mix(color, skyColor * 0.7, fog * 0.3);
+    
+    fragColor = vec4(color, 1.0);
+}
+
+/*
+このシェーダーの表現要素：
+
+1. 文化的交流: オーストラリアの砂漠とオーストラリアの山々が時間とともにモーフィング
+2. 言語学習: 浮遊する文字（ひらがな風）が現れては消える
+3. 感情的な瞬間: 色彩が感情に応じて変化
+4. 桜: 文化的アイコンとして舞い散る桜
+5. ノスタルジック効果: フィルムグレインと霧効果
+6. 日本の伝統色: セピア調のフィルター効果
+
+小説の核心である「異文化理解」「言語習得の喜びと困難」「感情的なつながり」を
+視覚的に表現しています。
+*/
